@@ -390,24 +390,24 @@ def extract_numbers(page_num):
     zoom = 1.5
     
     try:
-    pages = convert_from_path(current_pdf_path, first_page=page_num+1, last_page=page_num+1, dpi=72*zoom)
-    if pages:
-        img = pages[0]
-        img_cv = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-        data = pytesseract.image_to_data(img_cv, output_type=pytesseract.Output.DICT)
+        pages = convert_from_path(current_pdf_path, first_page=page_num+1, last_page=page_num+1, dpi=72*zoom)
+        if pages:
+            img = pages[0]
+            img_cv = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+            data = pytesseract.image_to_data(img_cv, output_type=pytesseract.Output.DICT)
         
-        print("Extracted Data:", data)  # Debugging
+            print("Extracted Data:", data)  # Debugging
 
-        boxes = []
-        if 'text' in data:
-            for i in range(len(data['text'])):
-                text = data['text'][i].strip()
-                if text and re.findall(r'-?\d+(?:\.\d+)?', text):
-                    x = int(data['left'][i])
-                    y = int(data['top'][i])
-                    w = int(data['width'][i])
-                    h = int(data['height'][i])
-                    boxes.append({"x": x, "y": y, "w": w, "h": h, "text": text})
+            boxes = []
+            if 'text' in data:
+                for i in range(len(data['text'])):
+                    text = data['text'][i].strip()
+                    if text and re.findall(r'-?\d+(?:\.\d+)?', text):
+                        x = int(data['left'][i])
+                        y = int(data['top'][i])
+                        w = int(data['width'][i])
+                        h = int(data['height'][i])
+                        boxes.append({"x": x, "y": y, "w": w, "h": h, "text": text})
 
         return jsonify({"boxes": boxes if boxes else []})  # Ensure always an array
 
