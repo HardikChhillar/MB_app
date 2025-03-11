@@ -32,28 +32,43 @@ def index():
             session['data_for_excel'] = []  # Initialize empty data collection
             return redirect(url_for("view_page", page_num=0))
     return render_template_string("""
-    <!doctype html>
-    <html>
-    <head>
-      <title>PDF Web Editor</title>
-      <style>
-        body { font-family: Arial, sans-serif; margin: 20px; }
-        .upload-container { width: 500px; margin: 50px auto; padding: 30px; 
+   <!doctype html>
+<html>
+<head>
+  <title>PDF Measurement and Annotation Tool</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
+    .upload-container { 
+      width: 500px; margin: 50px auto; padding: 30px; 
       border: 1px solid #ccc; background-color: white;
       box-shadow: 0 2px 5px rgba(0,0,0,0.1);
-      border-radius: 8px;}
-      </style>
-    </head>
-    <body>
-      <div class="upload-container">
-        <h2>Upload PDF</h2>
-        <form method="post" enctype="multipart/form-data">
-          <input type="file" name="pdf_file" accept="application/pdf" required><br><br>
-          <input type="submit" value="Upload">
-        </form>
+      border-radius: 8px;
+    }
+    h1 { text-align: center; color: #333; }
+    .form-group { margin-bottom: 20px; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; }
+    input[type="file"] { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; }
+    button { 
+      background-color: #4CAF50; color: white; padding: 12px 20px; 
+      border: none; cursor: pointer; width: 100%; font-size: 16px;
+      border-radius: 4px;
+    }
+    button:hover { background-color: #45a049; }
+  </style>
+</head>
+<body>
+  <div class="upload-container">
+    <h1>PDF Measurement Tool</h1>
+    <form method="post" enctype="multipart/form-data">
+      <div class="form-group">
+        <label for="pdf_file">Select a PDF file:</label>
+        <input type="file" name="pdf_file" id="pdf_file" accept="application/pdf" required>
       </div>
-    </body>
-    </html>
+       <button type="submit">Upload and Open</button>
+    </form>
+  </div>
+</body>
+</html>
     """)
 
 @app.route("/page/<int:page_num>")
