@@ -38,7 +38,10 @@ def index():
       <title>PDF Web Editor</title>
       <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
-        .upload-container { width: 400px; margin: auto; padding: 20px; border: 1px solid #ccc; }
+        .upload-container { width: 500px; margin: 50px auto; padding: 30px; 
+      border: 1px solid #ccc; background-color: white;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+      border-radius: 8px;}
       </style>
     </head>
     <body>
