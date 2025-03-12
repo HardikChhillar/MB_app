@@ -177,32 +177,40 @@ def view_page(page_num):
         
         // Call OCR endpoint and store the boxes
         function extractNumbers() {
-          updateStatus("Extracting numbers from page... Please wait.");
-          fetch("{{ url_for('extract_numbers', page_num=page_num) }}")
-            .then(response => response.json())
-            .then(data => {
-              // Check if data.boxes exists before using it
-              if (data && data.boxes) {
-                ocrBoxes = data.boxes.map(box => {
-                  box.selected = false;
-                  box.name = "";
-                  box.type = "";
-                  return box;
-                });
-                updateStatus(`Found ${ocrBoxes.length} numbers. Click on numbers to select/deselect them.`);
-                drawBoxes();
-              } else {
-                // Handle case when data.boxes is undefined
-                console.error("No boxes data returned", data);
-                ocrBoxes = [];
-                updateStatus("No numbers found or error in extraction process.");
-              }
-            })
-            .catch(error => {
-              console.error("Error in extraction:", error);
-              updateStatus("Error extracting numbers. Please try again.");
-            });
+  updateStatus("Extracting numbers from page... Please wait.");
+  fetch("{{ url_for('extract_numbers', page_num=page_num) }}")
+    .then(response => response.json())
+    .then(data => {
+      // Check if data.boxes exists before using it
+      if (data && data.boxes) {
+        ocrBoxes = data.boxes.map(box => {
+          box.selected = false;
+          box.name = "";
+          box.type = "";
+          return box;
+        });
+        updateStatus(`Found ${ocrBoxes.length} numbers. Click on numbers to select/deselect them.`);
+        drawBoxes();
+        
+        if (ocrBoxes.length === 0) {
+          // Offer manual entry if no numbers found
+          if (confirm("No numbers were automatically detected. Would you like to add numbers manually?")) {
+            toggleManualEntry();
+          }
         }
+      } else {
+        console.error("No boxes data returned", data);
+        ocrBoxes = [];
+        updateStatus("No numbers found. Try adding numbers manually.");
+        toggleManualEntry(); // Automatically show manual entry
+      }
+    })
+    .catch(error => {
+      console.error("Error in extraction:", error);
+      updateStatus("Error extracting numbers. Please try adding numbers manually.");
+      toggleManualEntry(); // Automatically show manual entry
+    });
+}
         
         // Redraw the page image and overlay the boxes
         function drawBoxes() {
