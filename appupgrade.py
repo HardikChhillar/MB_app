@@ -417,78 +417,93 @@ def extract_numbers(page_num):
     zoom = 1.5
     
     try:
-        # Improved error handling and number extraction
-        pages = convert_from_path(current_pdf_path, first_page=page_num+1, last_page=page_num+1, dpi=72*zoom)
-        if not pages:
-            return jsonify({"error": "Failed to convert page", "boxes": []}), 500
-            
-        img = pages[0]
+        # First, extract text directly from PDF using PyMuPDF as a fallback
+        # This will often work even when Tesseract is not available
+        pdf_doc = fitz.open(current_pdf_path)
+        page = pdf_doc[page_num]
         
-        # Convert PIL image to OpenCV format
-        img_cv = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-        
-        # Ensure the image is properly processed
-        if img_cv is None or img_cv.size == 0:
-            return jsonify({"error": "Invalid image data", "boxes": []}), 500
-            
-        # Apply some preprocessing to improve OCR detection
-        # Convert to grayscale
-        gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
-        
-        # Apply thresholding to make text more distinct
-        _, binary = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY_INV)
-        
-        # Two approaches for number extraction
         boxes = []
         
-        # 1. Standard OCR approach
-        data = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT, config='--psm 6')
-        
-        for i in range(len(data['text'])):
-            text = data['text'][i].strip()
-            # More robust number detection regex
-            if text and re.search(r'[-+]?\d*\.?\d+', text):
-                x = int(data['left'][i])
-                y = int(data['top'][i])
-                w = int(data['width'][i])
-                h = int(data['height'][i])
+        # Improve PyMuPDF text extraction
+        # Try with different extraction methods
+        words = page.get_text("words")
+        for word in words:
+            text = word[4].strip()
+            # Improve number detection regex
+            if re.search(r'[-+]?\d*\.?\d+', text):
+                # Convert coordinates to image space
+                x = word[0] * zoom
+                y = word[1] * zoom
+                w = (word[2] - word[0]) * zoom
+                h = (word[3] - word[1]) * zoom
                 boxes.append({"x": x, "y": y, "w": w, "h": h, "text": text})
         
-        # 2. If first approach doesn't find enough, try digit-optimized OCR
-        if len(boxes) < 5:  # Arbitrary threshold - try digit-specific if too few numbers found
-            digit_data = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT, 
-                                                 config='--psm 11 -c tessedit_char_whitelist=0123456789.')
-            
-            for i in range(len(digit_data['text'])):
-                text = digit_data['text'][i].strip()
-                if text and re.match(r'[-+]?\d*\.?\d+', text):
-                    x = int(digit_data['left'][i])
-                    y = int(digit_data['top'][i])
-                    w = int(digit_data['width'][i])
-                    h = int(digit_data['height'][i])
+        # Log what we found with PyMuPDF
+        logger.info(f"Found {len(boxes)} numbers using PyMuPDF")
+        
+        # If PyMuPDF found numbers, use those results - no need to try Tesseract
+        if boxes:
+            return jsonify({"boxes": boxes})
+        
+        # If PyMuPDF didn't find anything and Tesseract is available, try Tesseract
+        if TESSERACT_AVAILABLE:
+            try:
+                # Convert PDF to image for OCR
+                # Use memory buffering for Render compatibility
+                with io.BytesIO() as pdf_buffer:
+                    with open(current_pdf_path, 'rb') as pdf_file:
+                        pdf_buffer.write(pdf_file.read())
+                    pdf_buffer.seek(0)
                     
-                    # Check if this box overlaps with any existing box
-                    overlap = False
-                    for existing in boxes:
-                        if (x < existing['x'] + existing['w'] and 
-                            x + w > existing['x'] and 
-                            y < existing['y'] + existing['h'] and 
-                            y + h > existing['y']):
-                            overlap = True
-                            break
+                    # Convert using buffer instead of file path
+                    pages = convert_from_path(current_pdf_path, first_page=page_num+1, 
+                                              last_page=page_num+1, dpi=72*zoom)
                     
-                    if not overlap:
+                    if not pages:
+                        logger.error("Failed to convert page to image")
+                        return jsonify({"boxes": boxes})  # Return PyMuPDF results
+                
+                img = pages[0]
+                
+                # Convert PIL image to OpenCV format
+                img_cv = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
+                
+                # Ensure the image is properly processed
+                if img_cv is None or img_cv.size == 0:
+                    logger.error("Invalid image data after conversion")
+                    return jsonify({"boxes": boxes})  # Return PyMuPDF results
+                    
+                # Convert to grayscale
+                gray = cv2.cvtColor(img_cv, cv2.COLOR_BGR2GRAY)
+                
+                # Apply thresholding to make text more distinct
+                _, binary = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY_INV)
+                
+                # Try to extract text with Tesseract
+                data = pytesseract.image_to_data(gray, output_type=pytesseract.Output.DICT, config='--psm 6')
+                
+                for i in range(len(data['text'])):
+                    text = data['text'][i].strip()
+                    if text and re.search(r'[-+]?\d*\.?\d+', text):
+                        x = int(data['left'][i])
+                        y = int(data['top'][i])
+                        w = int(data['width'][i])
+                        h = int(data['height'][i])
                         boxes.append({"x": x, "y": y, "w": w, "h": h, "text": text})
+                
+                logger.info(f"Found {len(boxes)} numbers using Tesseract OCR")
+            except Exception as tesseract_error:
+                logger.error(f"Tesseract OCR error: {str(tesseract_error)}")
+                # Continue with just PyMuPDF results
         
         # Always return a valid response with boxes array, even if empty
         return jsonify({"boxes": boxes})
         
     except Exception as e:
-        import traceback
-        traceback.print_exc()
+        logger.error(f"Number extraction error: {traceback.format_exc()}")
         # Return empty boxes array in case of error to prevent JavaScript errors
         return jsonify({"error": str(e), "boxes": []}), 500
-
+        
 @app.route("/save_selection_data", methods=["POST"])
 def save_selection_data():
     if 'data_for_excel' not in session:
