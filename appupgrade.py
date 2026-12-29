@@ -13,7 +13,7 @@ from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 app.config['UPLOAD_FOLDER'] = 'uploads'
-app.config['SECRET_KEY'] = 'your_secret_key'  # Required for session
+app.config['SECRET_KEY'] = os.environ.get('SECRET_KEY') or os.urandom(32)  # set SECRET_KEY to keep sessions across restarts
 
 if not os.path.exists(app.config['UPLOAD_FOLDER']):
     os.makedirs(app.config['UPLOAD_FOLDER'])
@@ -28,6 +28,13 @@ def index():
             filename = secure_filename(file.filename)
             filepath = os.path.join(app.config['UPLOAD_FOLDER'], filename)
             file.save(filepath)
+            try:
+                with fitz.open(filepath, filetype="pdf") as check:
+                    if not check.is_pdf or len(check) == 0:
+                        raise ValueError("empty")
+            except Exception:
+                os.remove(filepath)
+                return "That file is not a readable PDF. Go back and choose a PDF.", 400
             session['current_pdf_path'] = filepath
             session['data_for_excel'] = []  # Initialize empty data collection
             return redirect(url_for("view_page", page_num=0))
@@ -35,11 +42,12 @@ def index():
    <!doctype html>
 <html>
 <head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PDF Measurement and Annotation Tool</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 20px; background-color: #f5f5f5; }
     .upload-container { 
-      width: 500px; margin: 50px auto; padding: 30px; 
+      max-width: 500px; box-sizing: border-box; margin: 30px auto; padding: 24px; 
       border: 1px solid #ccc; background-color: white;
       box-shadow: 0 2px 5px rgba(0,0,0,0.1);
       border-radius: 8px;
@@ -84,6 +92,7 @@ def view_page(page_num):
     <!doctype html>
     <html>
     <head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
       <title>PDF Web Editor - Page {{ page_num + 1 }}</title>
       <style>
         body { font-family: Arial, sans-serif; margin: 20px; }
@@ -607,4 +616,4 @@ def save_excel_data():
         return f"Error creating Excel file: {str(e)}", 500
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=os.environ.get('FLASK_DEBUG') == '1')
